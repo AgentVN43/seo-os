@@ -1,0 +1,5 @@
+.env
+data/*.json
+data/backups/*.json
+node_modules/
+.DS_Store

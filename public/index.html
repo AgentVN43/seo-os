@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEO OS — WordPress & Rank Math Audit Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-logo">SEO</span>
+          <div>
+            <div class="brand-title">SEO OS Dashboard</div>
+            <div class="brand-sub">WordPress + Rank Math Zero-Touch</div>
+          </div>
+        </div>
+
+        <div id="connectionPill" class="conn-pill conn-loading" title="Trạng thái kết nối WordPress">
+          <span class="dot"></span>
+          <span id="connectionText">Đang kiểm tra .env...</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnTestConn" class="btn btn-ghost" title="Kiểm tra lại kết nối từ file .env">
+          Kiểm tra Auth
+        </button>
+        <button id="btnDemo" class="btn btn-ghost" title="Nạp dữ liệu mẫu để trải nghiệm ngay">
+          Demo Data
+        </button>
+        <div class="sync-group">
+          <select id="syncScope" class="select-compact" title="Chọn loại nội dung muốn đồng bộ">
+            <option value="pages,posts">Pages + Posts</option>
+            <option value="pages">Chỉ Pages</option>
+            <option value="posts">Chỉ Posts</option>
+          </select>
+          <button id="btnSync" class="btn btn-secondary">
+            ↻ Sync từ WP
+          </button>
+        </div>
+        <button id="btnBackups" class="btn btn-ghost">
+          JSON & Backup
+        </button>
+        <button id="btnOpenPush" class="btn btn-primary" disabled>
+          Push lên WP <span id="stagedBadge" class="badge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Notice / Alert Banner (shown if .env not configured or demo mode) -->
+    <div id="envBanner" class="banner hidden"></div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Tổng Trang / Bài</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+        <div class="kpi-meta" id="kpiBreakdown">0 Pages • 0 Posts</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Điểm SEO Trung Bình</div>
+        <div class="kpi-value" id="kpiAvgScore">—</div>
+        <div class="kpi-meta" id="kpiGoodCount">0 đạt chuẩn (≥80)</div>
+      </div>
+      <div class="kpi-card kpi-danger">
+        <div class="kpi-label">Cần Sửa Gấp (&lt;50)</div>
+        <div class="kpi-value" id="kpiCritical">0</div>
+        <div class="kpi-meta" id="kpiMissingMeta">0 thiếu Title/Desc</div>
+      </div>
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Noindex / Thiếu Alt</div>
+        <div class="kpi-value" id="kpiNoindex">0</div>
+        <div class="kpi-meta" id="kpiMissingAlt">0 trang có ảnh thiếu Alt</div>
+      </div>
+      <div class="kpi-card kpi-accent">
+        <div class="kpi-label">Đang Chờ Push (Staged)</div>
+        <div class="kpi-value" id="kpiStaged">0</div>
+        <div class="kpi-meta" id="kpiLastSync">Chưa đồng bộ</div>
+      </div>
+    </section>
+
+    <!-- Filter & Bulk Toolbar -->
+    <section class="toolbar">
+      <div class="tabs" id="typeTabs">
+        <button class="tab active" data-type="page">Pages <span class="tab-count" id="countPages">0</span></button>
+        <button class="tab" data-type="post">Posts <span class="tab-count" id="countPosts">0</span></button>
+        <button class="tab" data-type="all">Tất cả <span class="tab-count" id="countAll">0</span></button>
+        <button class="tab" data-type="staged">Đã chỉnh sửa <span class="tab-count" id="countStaged">0</span></button>
+      </div>
+
+      <div class="toolbar-controls">
+        <input id="searchInput" type="search" class="input-search" placeholder="Tìm theo title, slug, focus keyword, URL..." />
+
+        <select id="filterHealth" class="select-input">
+          <option value="all">Tất cả sức khỏe SEO</option>
+          <option value="critical">Điểm thấp (&lt;50)</option>
+          <option value="warning">Cần cải thiện (50–79)</option>
+          <option value="good">Tốt (80+)</option>
+          <option value="missing_title">Thiếu SEO Title</option>
+          <option value="missing_desc">Thiếu Meta Description</option>
+          <option value="missing_kw">Chưa có Focus Keyword</option>
+          <option value="noindex">Đang bật Noindex</option>
+          <option value="missing_alt">Có ảnh thiếu Alt</option>
+        </select>
+
+        <select id="filterStatus" class="select-input">
+          <option value="all">Mọi trạng thái</option>
+          <option value="publish">Published</option>
+          <option value="draft">Draft</option>
+          <option value="pending">Pending</option>
+          <option value="private">Private</option>
+        </select>
+
+        <button id="btnBulkEdit" class="btn btn-secondary hidden">
+          Sửa hàng loạt (<span id="selectedCount">0</span>)
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Table Workspace -->
+    <main class="table-wrap">
+      <table class="seo-table">
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="checkAll" title="Chọn tất cả đang hiển thị" /></th>
+            <th class="col-page">Trang / Slug</th>
+            <th class="col-score">Điểm</th>
+            <th class="col-kw">Focus Keyword</th>
+            <th class="col-title">Rank Math SEO Title</th>
+            <th class="col-desc">Meta Description</th>
+            <th class="col-robots">Robots</th>
+            <th class="col-issues">On-Page</th>
+            <th class="col-actions">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr>
+            <td colspan="9" class="empty-cell">
+              Đang tải dữ liệu workspace...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </div>
+
+  <!-- Right Slide-in Inspector Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="inspectorDrawer" class="drawer hidden" aria-label="Chi tiết Audit SEO">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow" id="drawerTypeBadge">PAGE #0</div>
+        <h2 class="drawer-title" id="drawerWpTitle">Chi tiết SEO</h2>
+      </div>
+      <button id="btnCloseDrawer" class="icon-btn" title="Đóng">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Live Google SERP Preview -->
+      <div class="panel">
+        <div class="panel-title">Google SERP Preview (Live)</div>
+        <div class="serp-card">
+          <div class="serp-url" id="serpUrl">https://example.com/page</div>
+          <div class="serp-title" id="serpTitle">Tiêu đề SEO...</div>
+          <div class="serp-desc" id="serpDesc">Mô tả meta description sẽ hiển thị tại đây...</div>
+        </div>
+      </div>
+
+      <!-- Editable Rank Math & WP Fields -->
+      <div class="panel">
+        <div class="panel-title">Chỉnh sửa Rank Math & URL</div>
+
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="editFocusKw">Focus Keyword</label>
+            <span class="hint">Ngăn cách nhiều từ khóa bằng dấu phẩy</span>
+          </div>
+          <input id="editFocusKw" type="text" class="form-control" placeholder="vd: dịch vụ seo tổng thể" />
+        </div>
+
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="editSeoTitle">SEO Title</label>
+            <span id="drawerTitleCounter" class="char-counter">0 / 60</span>
+          </div>
+          <input id="editSeoTitle" type="text" class="form-control" placeholder="Nhập Rank Math SEO Title..." />
+        </div>
+
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="editMetaDesc">Meta Description</label>
+            <span id="drawerDescCounter" class="char-counter">0 / 160</span>
+          </div>
+          <textarea id="editMetaDesc" rows="3" class="form-control" placeholder="Nhập Meta Description (120–160 ký tự)..."></textarea>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="editSlug">URL Slug</label>
+            <input id="editSlug" type="text" class="form-control" placeholder="url-slug-trang" />
+          </div>
+          <div class="form-group">
+            <label for="editRobots">Robots Meta</label>
+            <select id="editRobots" class="form-control">
+              <option value="index,follow">index, follow</option>
+              <option value="noindex,follow">noindex, follow</option>
+              <option value="noindex,nofollow">noindex, nofollow</option>
+              <option value="index,nofollow">index, nofollow</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="editCanonical">Canonical URL (để trống nếu dùng mặc định)</label>
+          <input id="editCanonical" type="url" class="form-control" placeholder="https://..." />
+        </div>
+      </div>
+
+      <!-- On-Page Metrics Grid -->
+      <div class="panel">
+        <div class="panel-title">Chỉ số On-Page</div>
+        <div class="metrics-grid" id="drawerMetrics"></div>
+        <div id="drawerMissingAlts" class="missing-alts hidden"></div>
+      </div>
+
+      <!-- Detailed Audit Checklist -->
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">Checklist Audit SEO</span>
+          <span id="drawerScorePill" class="score-pill">0</span>
+        </div>
+        <ul id="drawerChecks" class="check-list"></ul>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="btnDrawerRevert" class="btn btn-ghost">Hoàn tác trang này</button>
+      <button id="btnDrawerPush" class="btn btn-primary">Push trang này lên WP</button>
+    </div>
+  </aside>
+
+  <!-- Modal: Staging Queue Diff & Push -->
+  <div id="pushModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Xem lại thay đổi (Staging Diff) & Push lên WordPress</h3>
+          <p class="modal-sub">Hệ thống tự động tạo bản backup JSON trước khi ghi đè lên WordPress.</p>
+        </div>
+        <button class="icon-btn modal-close" data-close="pushModal">✕</button>
+      </div>
+      <div class="modal-body" id="pushModalBody"></div>
+      <div class="modal-footer">
+        <button id="btnRevertAll" class="btn btn-danger-ghost">Hoàn tác tất cả</button>
+        <div class="modal-footer-right">
+          <button class="btn btn-ghost modal-close" data-close="pushModal">Đóng</button>
+          <button id="btnConfirmPush" class="btn btn-primary">Xác nhận Push lên WordPress</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Bulk Edit -->
+  <div id="bulkModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3>Sửa hàng loạt (<span id="bulkModalCount">0</span> trang đã chọn)</h3>
+          <p class="modal-sub">Thay đổi sẽ đưa vào Staging Queue để bạn kiểm tra trước khi Push.</p>
+        </div>
+        <button class="icon-btn modal-close" data-close="bulkModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="bulkField">Trường áp dụng</label>
+          <select id="bulkField" class="form-control">
+            <option value="seoTitle">SEO Title</option>
+            <option value="metaDescription">Meta Description</option>
+            <option value="robots">Robots Meta</option>
+          </select>
+        </div>
+
+        <div id="bulkTextOps">
+          <div class="form-group">
+            <label for="bulkOp">Thao tác</label>
+            <select id="bulkOp" class="form-control">
+              <option value="replace">Tìm & Thay thế (Find & Replace)</option>
+              <option value="append">Thêm vào cuối (vd: " | Tên Brand")</option>
+              <option value="prepend">Thêm vào đầu</option>
+            </select>
+          </div>
+          <div class="form-group" id="bulkFindWrap">
+            <label for="bulkFind">Chuỗi cần tìm</label>
+            <input id="bulkFind" type="text" class="form-control" placeholder="Nhập chuỗi cần tìm..." />
+          </div>
+          <div class="form-group">
+            <label for="bulkValue" id="bulkValueLabel">Chuỗi thay thế</label>
+            <input id="bulkValue" type="text" class="form-control" placeholder="Nhập nội dung mới..." />
+          </div>
+        </div>
+
+        <div id="bulkRobotsOps" class="hidden">
+          <div class="form-group">
+            <label for="bulkRobotsValue">Đặt Robots hàng loạt</label>
+            <select id="bulkRobotsValue" class="form-control">
+              <option value="index,follow">index, follow</option>
+              <option value="noindex,follow">noindex, follow</option>
+              <option value="noindex,nofollow">noindex, nofollow</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost modal-close" data-close="bulkModal">Hủy</button>
+        <button id="btnApplyBulk" class="btn btn-primary">Áp dụng vào Staging</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Backups & JSON Export/Import -->
+  <div id="backupModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Backup JSON & Xuất / Nhập Dữ Liệu</h3>
+          <p class="modal-sub">Tạo snapshot an toàn, xuất file JSON để chỉnh sửa ngoài hoặc khôi phục bản cũ về Staging Queue.</p>
+        </div>
+        <button class="icon-btn modal-close" data-close="backupModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="backup-actions-bar">
+          <button id="btnCreateSnapshot" class="btn btn-secondary">+ Tạo Backup Snapshot ngay</button>
+          <button id="btnExportJson" class="btn btn-ghost">⬇ Xuất file JSON</button>
+          <label class="btn btn-ghost file-btn">
+            ⬆ Nhập file JSON vào Staging
+            <input id="inputImportJson" type="file" accept=".json,application/json" hidden />
+          </label>
+        </div>
+
+        <div class="panel-title" style="margin-top:16px;">Danh sách Snapshot trên máy (data/backups/)</div>
+        <div id="backupList" class="backup-list">Đang tải...</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost modal-close" data-close="backupModal">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
